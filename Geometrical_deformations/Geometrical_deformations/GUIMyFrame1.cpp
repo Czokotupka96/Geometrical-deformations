@@ -1,10 +1,120 @@
 #include "GUIMyFrame1.h"
 
+#include <wx/dcbuffer.h>
+#include <wx/filedlg.h>
+#include <wx/msgdlg.h>
+#include <algorithm>
+
 GUIMyFrame1::GUIMyFrame1( wxWindow* parent )
 :
 MyFrame1( parent )
 {
+	m_panel_IMAGE->SetBackgroundStyle(wxBG_STYLE_PAINT);  // needed by wxAutoBufferedPaintDC
+	ResetControls();
+}
 
+// ===========================================================================
+// Helpers
+// ===========================================================================
+
+void GUIMyFrame1::ResetControls()
+{
+	m_updatingControls = true;
+
+	// 2D
+	m_slider_2D_angle_rot->SetValue(0);
+	m_spinCtrl1->SetValue(0);
+	m_spinCtrl2->SetValue(0);
+	m_checkBox_2D_use_middle_of_image->SetValue(false);
+	m_slider_2D_skew_x->SetValue(0);
+	m_slider_2D_skew_y->SetValue(0);
+
+	// 3D
+	m_radioBox_3D_choose_axis->SetSelection(0);
+	m_spinCtrlDouble_3D_vx->SetValue(0.0);
+	m_spinCtrlDouble_3D_vy->SetValue(0.0);
+	m_spinCtrlDouble_3D_vz->SetValue(0.0);
+	m_slider_3D_angle_rot->SetValue(0);
+	m_slider_3D_focal_len->SetValue(50);
+	m_slider_3D_distance_from_obj->SetValue(500);
+
+	// Lens
+	m_checkBox_LENS_advanced_model->SetValue(false);
+	m_slider_LENS_alpha->SetValue(0);
+	m_spinCtrl_LENS_center_x->SetValue(0);
+	m_spinCtrl_LENS_center_y->SetValue(0);
+	m_checkBox_LENS_use_middle_of_image->SetValue(false);
+	m_spinCtrlDouble_LENS_k1->SetValue(0.0);
+	m_spinCtrlDouble_LENS_k2->SetValue(0.0);
+
+	m_updatingControls = false;
+}
+
+void GUIMyFrame1::ReadParams()
+{
+	DeformParams& p = m_params;
+
+	p.rotAngleDeg = m_slider_2D_angle_rot->GetValue();
+	p.rotCenterX = m_spinCtrl1->GetValue();
+	p.rotCenterY = m_spinCtrl2->GetValue();
+	p.skewXDeg = m_slider_2D_skew_x->GetValue();
+	p.skewYDeg = m_slider_2D_skew_y->GetValue();
+
+	p.axis = static_cast<DeformParams::Axis>(m_radioBox_3D_choose_axis->GetSelection());
+	p.vx = m_spinCtrlDouble_3D_vx->GetValue();
+	p.vy = m_spinCtrlDouble_3D_vy->GetValue();
+	p.vz = m_spinCtrlDouble_3D_vz->GetValue();
+	p.angle3DDeg = m_slider_3D_angle_rot->GetValue();
+	p.focalMm = m_slider_3D_focal_len->GetValue();
+	p.distance = m_slider_3D_distance_from_obj->GetValue();
+
+	p.lensAdvanced = m_checkBox_LENS_advanced_model->GetValue();
+	p.lensAlpha = m_slider_LENS_alpha->GetValue() / 100.0;
+	p.lensCenterX = m_spinCtrl_LENS_center_x->GetValue();
+	p.lensCenterY = m_spinCtrl_LENS_center_y->GetValue();
+	p.k1 = m_spinCtrlDouble_LENS_k1->GetValue();
+	p.k2 = m_spinCtrlDouble_LENS_k2->GetValue();
+}
+
+void GUIMyFrame1::OnParamsChanged()
+{
+	if (m_updatingControls || !m_original.IsOk())
+		return;
+	ReadParams();
+	Recompute();
+}
+
+void GUIMyFrame1::ResetAll()
+{
+	if (!m_original.IsOk())
+		return;
+	ResetControls();
+	ReadParams();
+	Recompute();
+}
+
+void GUIMyFrame1::Recompute()
+{
+	m_result = ApplyDeformations(m_original, m_params);
+	UpdateBitmap();
+}
+
+void GUIMyFrame1::UpdateBitmap()
+{
+	const wxSize panel = m_panel_IMAGE->GetClientSize();
+	if (!m_result.IsOk() || panel.x <= 0 || panel.y <= 0)
+		return;
+
+	// fit into the panel, never upscale
+	const int w = m_result.GetWidth();
+	const int h = m_result.GetHeight();
+	const double scale = std::min({ 1.0, static_cast<double>(panel.x) / w, static_cast<double>(panel.y) / h });
+	const int dw = std::max(1, static_cast<int>(w * scale));
+	const int dh = std::max(1, static_cast<int>(h * scale));
+
+	m_bitmap = wxBitmap(m_result.Scale(dw, dh, wxIMAGE_QUALITY_BILINEAR));
+	m_drawOffset = wxPoint((panel.x - dw) / 2, (panel.y - dh) / 2);
+	m_panel_IMAGE->Refresh(false);
 }
 
 void GUIMyFrame1::m_panel_IMAGEOnLeftDown( wxMouseEvent& event )
@@ -24,12 +134,17 @@ void GUIMyFrame1::m_panel_IMAGEOnMotion( wxMouseEvent& event )
 
 void GUIMyFrame1::m_panel_IMAGEOnPaint( wxPaintEvent& event )
 {
-// TODO: Implement m_panel_IMAGEOnPaint
+	wxAutoBufferedPaintDC dc(m_panel_IMAGE);
+	dc.SetBackground(*wxGREY_BRUSH);
+	dc.Clear();
+	if (m_bitmap.IsOk())
+		dc.DrawBitmap(m_bitmap, m_drawOffset);
 }
 
 void GUIMyFrame1::m_panel_IMAGEOnSize( wxSizeEvent& event )
 {
-// TODO: Implement m_panel_IMAGEOnSize
+	UpdateBitmap();
+	event.Skip();
 }
 
 void GUIMyFrame1::m_button1_SAVEOnButtonClick( wxCommandEvent& event )
@@ -39,202 +154,215 @@ void GUIMyFrame1::m_button1_SAVEOnButtonClick( wxCommandEvent& event )
 
 void GUIMyFrame1::m_button2_LOADOnButtonClick( wxCommandEvent& event )
 {
-// TODO: Implement m_button2_LOADOnButtonClick
+	wxFileDialog dlg(this, _("Open image"), wxEmptyString, wxEmptyString,
+	                 _("Image files (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|All files (*.*)|*.*"),
+	                 wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+	if (dlg.ShowModal() != wxID_OK)
+		return;
+
+	wxImage img;
+	if (!img.LoadFile(dlg.GetPath()))
+	{
+		wxMessageBox(_("Could not load the image."), _("Load"), wxOK | wxICON_ERROR, this);
+		return;
+	}
+	m_original = img;
+	ResetAll();
 }
 
 void GUIMyFrame1::m_button3_RESETOnButtonClick( wxCommandEvent& event )
 {
-// TODO: Implement m_button3_RESETOnButtonClick
+	ResetAll();
 }
 
 void GUIMyFrame1::m_slider_2D_angle_rotOnScroll( wxScrollEvent& event )
 {
-// TODO: Implement m_slider_2D_angle_rotOnScroll
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl1OnSpinCtrl( wxSpinEvent& event )
 {
-// TODO: Implement m_spinCtrl1OnSpinCtrl
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl1OnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl1OnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl1OnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl1OnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl2OnSpinCtrl( wxSpinEvent& event )
 {
-// TODO: Implement m_spinCtrl2OnSpinCtrl
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl2OnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl2OnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl2OnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl2OnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_checkBox_2D_use_middle_of_imageOnCheckBox( wxCommandEvent& event )
 {
-// TODO: Implement m_checkBox_2D_use_middle_of_imageOnCheckBox
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_2D_skew_xOnScroll( wxScrollEvent& event )
 {
-// TODO: Implement m_slider_2D_skew_xOnScroll
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_2D_skew_yOnScroll( wxScrollEvent& event )
 {
-// TODO: Implement m_slider_2D_skew_yOnScroll
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_radioBox_3D_choose_axisOnRadioBox( wxCommandEvent& event )
 {
-// TODO: Implement m_radioBox_3D_choose_axisOnRadioBox
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vxOnSpinCtrlDouble( wxSpinDoubleEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vxOnSpinCtrlDouble
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vxOnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vxOnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vxOnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vxOnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vyOnSpinCtrlDouble( wxSpinDoubleEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vyOnSpinCtrlDouble
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vyOnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vyOnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vyOnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vyOnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vzOnSpinCtrlDouble( wxSpinDoubleEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vzOnSpinCtrlDouble
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vzOnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vzOnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_3D_vzOnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_3D_vzOnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_3D_angle_rotOnScroll( wxScrollEvent& event )
 {
-// TODO: Implement m_slider_3D_angle_rotOnScroll
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_3D_focal_lenOnScroll( wxScrollEvent& event )
 {
-// TODO: Implement m_slider_3D_focal_lenOnScroll
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_3D_distance_from_objOnScroll( wxScrollEvent& event )
 {
-// TODO: Implement m_slider_3D_distance_from_objOnScroll
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_checkBox_LENS_advanced_modelOnCheckBox( wxCommandEvent& event )
 {
-// TODO: Implement m_checkBox_LENS_advanced_modelOnCheckBox
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_LENS_alphaOnScroll( wxScrollEvent& event )
 {
-// TODO: Implement m_slider_LENS_alphaOnScroll
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl_LENS_center_xOnSpinCtrl( wxSpinEvent& event )
 {
-// TODO: Implement m_spinCtrl_LENS_center_xOnSpinCtrl
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl_LENS_center_xOnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl_LENS_center_xOnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl_LENS_center_xOnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl_LENS_center_xOnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl_LENS_center_yOnSpinCtrl( wxSpinEvent& event )
 {
-// TODO: Implement m_spinCtrl_LENS_center_yOnSpinCtrl
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl_LENS_center_yOnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl_LENS_center_yOnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrl_LENS_center_yOnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrl_LENS_center_yOnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_checkBox_LENS_use_middle_of_imageOnCheckBox( wxCommandEvent& event )
 {
-// TODO: Implement m_checkBox_LENS_use_middle_of_imageOnCheckBox
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_LENS_k1OnSpinCtrlDouble( wxSpinDoubleEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_LENS_k1OnSpinCtrlDouble
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_LENS_k1OnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_LENS_k1OnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_LENS_k1OnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_LENS_k1OnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_LENS_k2OnSpinCtrlDouble( wxSpinDoubleEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_LENS_k2OnSpinCtrlDouble
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_LENS_k2OnSpinCtrlText( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_LENS_k2OnSpinCtrlText
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_spinCtrlDouble_LENS_k2OnTextEnter( wxCommandEvent& event )
 {
-// TODO: Implement m_spinCtrlDouble_LENS_k2OnTextEnter
+	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_checkBox_GRID_show_gird_deformOnCheckBox( wxCommandEvent& event )

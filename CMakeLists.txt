@@ -13,6 +13,11 @@ add_executable(Geometrical_deformations WIN32 MACOSX_BUNDLE
     ${SRC_DIR}/Source.cpp
     ${SRC_DIR}/GUI.cpp
     ${SRC_DIR}/GUIMyFrame1.cpp
+    ${SRC_DIR}/Deformations.cpp
+    ${SRC_DIR}/Rotation2D.cpp
+    ${SRC_DIR}/Perspective3D.cpp
+    ${SRC_DIR}/Lens.cpp
+    ${SRC_DIR}/MeshWarp.cpp
 )
 
 target_link_libraries(Geometrical_deformations PRIVATE ${wxWidgets_LIBRARIES})
@@ -20,3 +25,9 @@ target_link_libraries(Geometrical_deformations PRIVATE ${wxWidgets_LIBRARIES})
 # MSVC builds pull all of wx/wx.h in through wx/wxprec.h; the sources (and the
 # wxFormBuilder-generated GUI.cpp) rely on that, so do the same everywhere.
 target_precompile_headers(Geometrical_deformations PRIVATE <wx/wx.h>)
+
+# macOS: the file dialogs (NSOpenPanel/NSSavePanel) need a bundle identifier.
+set_target_properties(Geometrical_deformations PROPERTIES
+    MACOSX_BUNDLE_GUI_IDENTIFIER "pl.agh.geometrical-deformations"
+    MACOSX_BUNDLE_BUNDLE_NAME "Geometrical_deformations"
+)
