@@ -13,7 +13,9 @@ wxIMPLEMENT_APP(MyApp);
 bool MyApp::OnInit()
 {
     wxInitAllImageHandlers();
+#ifdef __WXMSW__
     SetProcessDPIAware();
+#endif
     wxFrame* mainFrame = new GUIMyFrame1(NULL);
     mainFrame->Show(true);
     SetTopWindow(mainFrame);
