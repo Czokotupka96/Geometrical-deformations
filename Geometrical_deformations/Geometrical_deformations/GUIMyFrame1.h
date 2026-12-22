@@ -91,6 +91,7 @@ class GUIMyFrame1 : public MyFrame1
 		void OnParamsChanged();  // called by every parameter control handler
 		void Recompute();        // m_original -> m_result, then UpdateBitmap()
 		void UpdateBitmap();     // m_result -> m_bitmap (fit to panel), repaint
+		void Update2DControls(); // 2D tab: center spins (range, middle, enabled) + slider value labels
 };
 
 #endif // __GUIMyFrame1__

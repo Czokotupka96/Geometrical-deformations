@@ -25,7 +25,7 @@ void GUIMyFrame1::ResetControls()
 	m_slider_2D_angle_rot->SetValue(0);
 	m_spinCtrl1->SetValue(0);
 	m_spinCtrl2->SetValue(0);
-	m_checkBox_2D_use_middle_of_image->SetValue(false);
+	m_checkBox_2D_use_middle_of_image->SetValue(true);
 	m_slider_2D_skew_x->SetValue(0);
 	m_slider_2D_skew_y->SetValue(0);
 
@@ -48,6 +48,8 @@ void GUIMyFrame1::ResetControls()
 	m_spinCtrlDouble_LENS_k2->SetValue(0.0);
 
 	m_updatingControls = false;
+
+	Update2DControls();
 }
 
 void GUIMyFrame1::ReadParams()
@@ -59,6 +61,12 @@ void GUIMyFrame1::ReadParams()
 	p.rotCenterY = m_spinCtrl2->GetValue();
 	p.skewXDeg = m_slider_2D_skew_x->GetValue();
 	p.skewYDeg = m_slider_2D_skew_y->GetValue();
+	if (m_checkBox_2D_use_middle_of_image->GetValue() && m_original.IsOk())
+	{
+		// exact middle in pixel coordinates (pixel centers are at integers)
+		p.rotCenterX = (m_original.GetWidth() - 1) / 2.0;
+		p.rotCenterY = (m_original.GetHeight() - 1) / 2.0;
+	}
 
 	p.axis = static_cast<DeformParams::Axis>(m_radioBox_3D_choose_axis->GetSelection());
 	p.vx = m_spinCtrlDouble_3D_vx->GetValue();
@@ -117,6 +125,33 @@ void GUIMyFrame1::UpdateBitmap()
 	m_panel_IMAGE->Refresh(false);
 }
 
+void GUIMyFrame1::Update2DControls()
+{
+	const bool useMiddle = m_checkBox_2D_use_middle_of_image->GetValue();
+	m_spinCtrl1->Enable(!useMiddle);
+	m_spinCtrl2->Enable(!useMiddle);
+
+	if (m_original.IsOk())
+	{
+		const bool wasUpdating = m_updatingControls;
+		m_updatingControls = true;
+		m_spinCtrl1->SetRange(0, m_original.GetWidth() - 1);
+		m_spinCtrl2->SetRange(0, m_original.GetHeight() - 1);
+		if (useMiddle)
+		{
+			m_spinCtrl1->SetValue(m_original.GetWidth() / 2);
+			m_spinCtrl2->SetValue(m_original.GetHeight() / 2);
+		}
+		m_updatingControls = wasUpdating;
+	}
+
+	// show the current slider values next to their labels ("\xC2\xB0" = degree sign)
+	m_staticText4->SetLabel(wxString::Format(wxString::FromUTF8("Angle of rotation [\xC2\xB0]: %d"), m_slider_2D_angle_rot->GetValue()));
+	m_staticText6->SetLabel(wxString::Format(wxString::FromUTF8("Angle of skew (Skew X) [\xC2\xB0]: %d"), m_slider_2D_skew_x->GetValue()));
+	m_staticText7->SetLabel(wxString::Format(wxString::FromUTF8("Angle of skew (Skew Y) [\xC2\xB0]: %d"), m_slider_2D_skew_y->GetValue()));
+	m_panel_TAB2D->Layout();
+}
+
 void GUIMyFrame1::m_panel_IMAGEOnLeftDown( wxMouseEvent& event )
 {
 // TODO: Implement m_panel_IMAGEOnLeftDown
@@ -149,7 +184,18 @@ void GUIMyFrame1::m_panel_IMAGEOnSize( wxSizeEvent& event )
 
 void GUIMyFrame1::m_button1_SAVEOnButtonClick( wxCommandEvent& event )
 {
-// TODO: Implement m_button1_SAVEOnButtonClick
+	if (!m_result.IsOk())
+	{
+		wxMessageBox(_("There is no image to save."), _("Save"), wxOK | wxICON_INFORMATION, this);
+		return;
+	}
+	wxFileDialog dlg(this, _("Save image"), wxEmptyString, "result.png",
+	                 _("PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg;*.jpeg|BMP (*.bmp)|*.bmp"),
+	                 wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+	if (dlg.ShowModal() != wxID_OK)
+		return;
+	if (!m_result.SaveFile(dlg.GetPath()))
+		wxMessageBox(_("Could not save the image."), _("Save"), wxOK | wxICON_ERROR, this);
 }
 
 void GUIMyFrame1::m_button2_LOADOnButtonClick( wxCommandEvent& event )
@@ -177,6 +223,7 @@ void GUIMyFrame1::m_button3_RESETOnButtonClick( wxCommandEvent& event )
 
 void GUIMyFrame1::m_slider_2D_angle_rotOnScroll( wxScrollEvent& event )
 {
+	Update2DControls();
 	OnParamsChanged();
 }
 
@@ -212,16 +259,19 @@ void GUIMyFrame1::m_spinCtrl2OnTextEnter( wxCommandEvent& event )
 
 void GUIMyFrame1::m_checkBox_2D_use_middle_of_imageOnCheckBox( wxCommandEvent& event )
 {
+	Update2DControls();
 	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_2D_skew_xOnScroll( wxScrollEvent& event )
 {
+	Update2DControls();
 	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_2D_skew_yOnScroll( wxScrollEvent& event )
 {
+	Update2DControls();
 	OnParamsChanged();
 }
 
