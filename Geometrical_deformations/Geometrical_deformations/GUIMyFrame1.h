@@ -92,6 +92,7 @@ class GUIMyFrame1 : public MyFrame1
 		void Recompute();        // m_original -> m_result, then UpdateBitmap()
 		void UpdateBitmap();     // m_result -> m_bitmap (fit to panel), repaint
 		void Update2DControls(); // 2D tab: center spins (range, middle, enabled) + slider value labels
+		void UpdateLensControls(); // Lens tab: center spins (range, middle, enabled), model controls, alpha label
 };
 
 #endif // __GUIMyFrame1__

@@ -43,13 +43,14 @@ void GUIMyFrame1::ResetControls()
 	m_slider_LENS_alpha->SetValue(0);
 	m_spinCtrl_LENS_center_x->SetValue(0);
 	m_spinCtrl_LENS_center_y->SetValue(0);
-	m_checkBox_LENS_use_middle_of_image->SetValue(false);
+	m_checkBox_LENS_use_middle_of_image->SetValue(true);
 	m_spinCtrlDouble_LENS_k1->SetValue(0.0);
 	m_spinCtrlDouble_LENS_k2->SetValue(0.0);
 
 	m_updatingControls = false;
 
 	Update2DControls();
+	UpdateLensControls();
 }
 
 void GUIMyFrame1::ReadParams()
@@ -80,6 +81,11 @@ void GUIMyFrame1::ReadParams()
 	p.lensAlpha = m_slider_LENS_alpha->GetValue() / 100.0;
 	p.lensCenterX = m_spinCtrl_LENS_center_x->GetValue();
 	p.lensCenterY = m_spinCtrl_LENS_center_y->GetValue();
+	if (m_checkBox_LENS_use_middle_of_image->GetValue() && m_original.IsOk())
+	{
+		p.lensCenterX = (m_original.GetWidth() - 1) / 2.0;
+		p.lensCenterY = (m_original.GetHeight() - 1) / 2.0;
+	}
 	p.k1 = m_spinCtrlDouble_LENS_k1->GetValue();
 	p.k2 = m_spinCtrlDouble_LENS_k2->GetValue();
 }
@@ -150,6 +156,35 @@ void GUIMyFrame1::Update2DControls()
 	m_staticText6->SetLabel(wxString::Format(wxString::FromUTF8("Angle of skew (Skew X) [\xC2\xB0]: %d"), m_slider_2D_skew_x->GetValue()));
 	m_staticText7->SetLabel(wxString::Format(wxString::FromUTF8("Angle of skew (Skew Y) [\xC2\xB0]: %d"), m_slider_2D_skew_y->GetValue()));
 	m_panel_TAB2D->Layout();
+}
+
+void GUIMyFrame1::UpdateLensControls()
+{
+	const bool useMiddle = m_checkBox_LENS_use_middle_of_image->GetValue();
+	m_spinCtrl_LENS_center_x->Enable(!useMiddle);
+	m_spinCtrl_LENS_center_y->Enable(!useMiddle);
+
+	if (m_original.IsOk())
+	{
+		const bool wasUpdating = m_updatingControls;
+		m_updatingControls = true;
+		m_spinCtrl_LENS_center_x->SetRange(0, m_original.GetWidth() - 1);
+		m_spinCtrl_LENS_center_y->SetRange(0, m_original.GetHeight() - 1);
+		if (useMiddle)
+		{
+			m_spinCtrl_LENS_center_x->SetValue(m_original.GetWidth() / 2);
+			m_spinCtrl_LENS_center_y->SetValue(m_original.GetHeight() / 2);
+		}
+		m_updatingControls = wasUpdating;
+	}
+
+	const bool advanced = m_checkBox_LENS_advanced_model->GetValue();
+	m_slider_LENS_alpha->Enable(!advanced);
+	m_spinCtrlDouble_LENS_k1->Enable(advanced);
+	m_spinCtrlDouble_LENS_k2->Enable(advanced);
+
+	m_staticText12->SetLabel(wxString::Format("Alpha correction (R' = R * (1 + alpha * r^2)): %.2f", m_slider_LENS_alpha->GetValue() / 100.0));
+	m_panel_TABLENS->Layout();
 }
 
 void GUIMyFrame1::m_panel_IMAGEOnLeftDown( wxMouseEvent& event )
@@ -342,11 +377,13 @@ void GUIMyFrame1::m_slider_3D_distance_from_objOnScroll( wxScrollEvent& event )
 
 void GUIMyFrame1::m_checkBox_LENS_advanced_modelOnCheckBox( wxCommandEvent& event )
 {
+	UpdateLensControls();
 	OnParamsChanged();
 }
 
 void GUIMyFrame1::m_slider_LENS_alphaOnScroll( wxScrollEvent& event )
 {
+	UpdateLensControls();
 	OnParamsChanged();
 }
 
@@ -382,6 +419,7 @@ void GUIMyFrame1::m_spinCtrl_LENS_center_yOnTextEnter( wxCommandEvent& event )
 
 void GUIMyFrame1::m_checkBox_LENS_use_middle_of_imageOnCheckBox( wxCommandEvent& event )
 {
+	UpdateLensControls();
 	OnParamsChanged();
 }
 
